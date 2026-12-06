@@ -4,10 +4,13 @@ services:
   app:
     image: polipak/owen_counter_api:latest
     restart: unless-stopped
+    env_file:
+      - .env
     devices:
       - "/dev/ttyUSB0:/dev/ttyUSB0"
     volumes:
       - ./settings.py:/code/app/settings.py
+      - ./data:/code/app/data
 
   nginx:
     image: nginx:1.25.1
@@ -18,4 +21,3 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf
     depends_on:
       - app
-

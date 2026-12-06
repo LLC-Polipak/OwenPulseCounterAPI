@@ -13,7 +13,7 @@ from app.owen_drivers.watchdog import FrozenValueWatchdog
 logger = logging.getLogger(__name__)
 
 DEFAULT_STORAGE_PATH = (
-    Path(__file__).resolve().parent.parent / 'sensors_config.json'
+    Path(__file__).resolve().parent.parent / 'data' / 'sensors_config.json'
 )
 
 DRIVERS_MAP: dict[str, type[BaseDriver]] = {
