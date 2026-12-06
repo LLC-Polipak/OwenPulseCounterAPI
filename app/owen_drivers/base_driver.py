@@ -1,7 +1,7 @@
 """Базовый абстрактный класс для драйверов оборудования."""
 
 from abc import ABC, abstractmethod
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.owen_poller.enums import SensorStatus
 from app.owen_poller.state import SensorRuntimeState

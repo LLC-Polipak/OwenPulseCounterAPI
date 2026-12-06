@@ -105,9 +105,7 @@ class SensorConfigStorage:
             return
 
         raw_data = self._read_file()
-        filtered_data = [
-            item for item in raw_data if item.get('name') != target_name
-        ]
+        filtered_data = [item for item in raw_data if item.get('name') != target_name]
         self._write_file(filtered_data)
 
     def get_all_serialized(self) -> list[dict[str, Any]]:
