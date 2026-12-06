@@ -12,6 +12,7 @@ from app.owen_drivers.exceptions import (
     PacketLenError,
 )
 from app.owen_poller.enums import SensorStatus
+from app.owen_poller.formatters import EnvironmentFormatter
 from app.owen_poller.state import SensorRuntimeState
 from app.providers.base_provider import BaseDataProvider
 
@@ -24,6 +25,7 @@ class ModbusPVT110(BaseDriver):
     Осуществляет последовательное чтение регистров температуры и влажности.
     """
 
+    formatter_class = EnvironmentFormatter
     poll_priority = 1
     poll_interval = 10.0
 

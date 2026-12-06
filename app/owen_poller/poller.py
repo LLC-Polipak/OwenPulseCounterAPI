@@ -34,9 +34,7 @@ class SensorsPoller:
         self.connection = ConnectionManager(settings.serial_settings, use_mock)
         self.registry = DeviceRegistry()
 
-        storage_path = getattr(
-            settings, 'SENSORS_STORAGE_FILE', 'sensors_config.json'
-        )
+        storage_path = getattr(settings, 'SENSORS_STORAGE_FILE', None)
         self.storage = SensorConfigStorage(storage_path)
 
         initial_configs = self.storage.load_or_init(settings.sensors_settings)
@@ -52,16 +50,9 @@ class SensorsPoller:
             if k not in ('name', 'driver', 'parameter', 'formatter', 'watchdog')
         }
 
-        formatter = s_settings.get('formatter')
-        if not formatter:
-            raise ValueError(
-                f"Отсутствует настройка 'formatter' для сенсора {s_settings['name']}"
-            )
-
         sensor = Sensor(
             name=s_settings['name'],
             device=device_class(**kwargs),
-            formatter=formatter,
             provider=self.connection.provider,
             watchdog=s_settings.get('watchdog'),
             parameter=s_settings.get('parameter'),

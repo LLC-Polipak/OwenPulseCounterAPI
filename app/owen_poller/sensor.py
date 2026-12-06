@@ -10,7 +10,6 @@ from app.api.common import SensorReading
 from app.api.config import configure_logging
 from app.owen_drivers.base_driver import BaseDriver
 from app.owen_drivers.watchdog import FrozenValueWatchdog
-from app.owen_poller.formatters import BaseFormatter
 from app.owen_poller.state import SensorRuntimeState
 from app.providers.base_provider import BaseDataProvider
 
@@ -30,7 +29,6 @@ class Sensor:
         name: str,
         device: BaseDriver,
         provider: BaseDataProvider,
-        formatter: BaseFormatter,
         watchdog: FrozenValueWatchdog | None = None,
         parameter: Any = None,
     ):
@@ -38,7 +36,7 @@ class Sensor:
         self.device = device
         self.parameter = parameter
         self.provider = provider
-        self.formatter = formatter
+        self.formatter = device.formatter_class()
         self.watchdog = watchdog
         self.reading = SensorReading()
         self.state = SensorRuntimeState()
@@ -56,7 +54,7 @@ class Sensor:
             True, если опрос прошел успешно, False при логических ошибках.
         """
         try:
-            val = self.device.read_parameter(self.provider, parametr=self.parameter)
+            val = self.device.read_parameter(self.provider, parameter=self.parameter)
 
             if self.watchdog and self.watchdog.feed(val):
                 logger.error(f'Сенсор {self.name}: Данные заморожены! Инициирую сброс.')
