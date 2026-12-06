@@ -16,8 +16,8 @@ from app.owen_poller.exceptions import (
     DeviceNameAlreadyExists,
     DeviceNotFound,
 )
-from app.owen_poller.formatters import CounterFormatter, EnvironmentFormatter
 from app.owen_poller.sensor import Sensor
+from app.owen_poller.storage import DRIVERS_MAP
 
 if TYPE_CHECKING:
     from app.owen_poller.device_registry import DeviceRegistry
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 class SensorCreateRequest(BaseModel):
-    """Схема запроса на добавление нового сенсора в список опроса."""
+    """Схема запроса на добавление или обновление сенсора в списке опроса."""
 
     name: str = Field(..., min_length=1, description='Уникальное имя сенсора (РЦ)')
     driver: Literal['ci8', 'pvt110'] = Field(
@@ -50,11 +50,6 @@ def _build_raw_sensor_config(payload: SensorCreateRequest) -> dict:
         'name': payload.name,
         'driver': 'OwenCI8' if payload.driver == 'ci8' else 'ModbusPVT110',
         'addr': payload.addr,
-        'formatter': (
-            'CounterFormatter'
-            if payload.driver == 'ci8'
-            else 'EnvironmentFormatter'
-        ),
         'parameter': payload.parameter if payload.driver == 'ci8' else None,
         'watchdog_threshold': payload.watchdog_threshold,
     }
@@ -166,7 +161,26 @@ async def get_sensor_readings(
 @router.get('/sensors/config/', tags=['Sensors'])
 async def get_sensors_config(poller: 'SensorsPoller' = Depends(get_sensor_poller)):
     """Получить текущую конфигурацию сенсоров из локального JSON-файла."""
-    return poller.storage.get_all_serialized()
+    config_list = []
+
+    for s_settings in poller.storage.get_all_serialized():
+        driver_name = str(s_settings.get('driver', 'Unknown'))
+        driver_class = DRIVERS_MAP.get(driver_name.lower())
+
+        config_list.append(
+            {
+                'name': s_settings.get('name'),
+                'driver': driver_name,
+                'address': s_settings.get('addr'),
+                'addr_len': s_settings.get('addr_len'),
+                'parameter': s_settings.get('parameter'),
+                'watchdog_threshold': s_settings.get('watchdog_threshold'),
+                'poll_priority': getattr(driver_class, 'poll_priority', None),
+                'poll_interval_sec': getattr(driver_class, 'poll_interval', None),
+            }
+        )
+
+    return config_list
 
 
 @router.get('/test_sensor/{driver_name}/{addr}', tags=['Debug'])
@@ -178,7 +192,6 @@ async def test_sensor(
 ):
     """Проверить работоспособность сенсора, отсутствующего в конфигурации."""
     drivers_map = {'ci8': OwenCI8, 'pvt110': ModbusPVT110}
-    formatters_map = {'ci8': CounterFormatter, 'pvt110': EnvironmentFormatter}
 
     driver_name = driver_name.lower()
     if driver_name not in drivers_map:
@@ -188,7 +201,6 @@ async def test_sensor(
         )
 
     device_class = drivers_map[driver_name]
-    formatter_class = formatters_map[driver_name]
 
     try:
         device = device_class(addr=addr, addr_len=addr_len)
@@ -200,7 +212,6 @@ async def test_sensor(
     temp_sensor = Sensor(
         name=f'debug_{driver_name}_{addr}',
         device=device,
-        formatter=formatter_class(),
         provider=poller.connection.provider,
         parameter=OwenCI8.DCNT if driver_name == 'ci8' else None,
     )
