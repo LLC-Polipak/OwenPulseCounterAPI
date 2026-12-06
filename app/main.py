@@ -11,7 +11,7 @@ from app import settings
 from app.api.handlers.health_check import router as health_check_router
 from app.api.handlers.routers_v1 import router as routers_v1
 from app.api.handlers.routers_v2 import router as routers_v2
-from app.dependencies import verify_api_key
+from app.api.security import verify_api_key
 from app.owen_poller.poller import SensorsPoller
 
 logger = logging.getLogger(__name__)
