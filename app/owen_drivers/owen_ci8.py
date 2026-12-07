@@ -16,6 +16,7 @@ from app.owen_drivers.exceptions import (
     TimeValueError,
 )
 from app.owen_poller.enums import SensorStatus
+from app.owen_poller.formatters import CounterFormatter
 from app.owen_poller.state import SensorRuntimeState
 
 configure_logging()
@@ -63,6 +64,7 @@ class DataConverters:
 class OwenCI8(BaseDriver):
     """Драйвер для работы со счетчиком импульсов ОВЕН СИ8 по протоколу ОВЕН."""
 
+    formatter_class = CounterFormatter
     poll_priority = 2
     poll_interval = 0.4
 

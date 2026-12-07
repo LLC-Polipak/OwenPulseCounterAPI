@@ -1,11 +1,14 @@
 """Базовый абстрактный класс для драйверов оборудования."""
 
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.owen_poller.enums import SensorStatus
 from app.owen_poller.state import SensorRuntimeState
 from app.providers.base_provider import BaseDataProvider
+
+if TYPE_CHECKING:
+    from app.owen_poller.formatters import BaseFormatter
 
 
 class BaseDriver(ABC):
@@ -14,6 +17,7 @@ class BaseDriver(ABC):
     Задает контракт на чтение данных и расчет метрик.
     """
 
+    formatter_class: 'type[BaseFormatter]'
     # Приоритет в очереди опроса (меньше = опрашивается раньше)
     poll_priority: int = 10
     # Минимальное время между опросами этого прибора (в секундах)

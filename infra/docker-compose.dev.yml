@@ -6,10 +6,13 @@ services:
       context: ../app
       dockerfile: Dockerfile
     restart: unless-stopped
+    env_file:
+      - .env
     devices:
       - "/dev/ttyUSB0:/dev/ttyUSB0"
     volumes:
       - ./settings.py:/code/app/settings.py
+      - ./data:/code/app/data
 
   nginx:
     image: nginx:1.25
