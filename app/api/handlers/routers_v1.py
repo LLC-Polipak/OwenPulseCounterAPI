@@ -1,14 +1,20 @@
 """Маршруты API версии 1 для работы с сенсорами."""
 
 import logging
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, status
 from fastapi.exceptions import HTTPException
-from pydantic import BaseModel, Field
 
+from app.api.handlers.schemas import (
+    MockInputsRequest,
+    RelayMaskRequest,
+    RelayStateRequest,
+    SensorCreateRequest,
+)
 from app.dependencies import get_device_registry, get_sensor_poller
 from app.owen_drivers.exceptions import ImproperlyConfiguredError
+from app.owen_drivers.modbus_mk110 import ModbusMK110
 from app.owen_drivers.modbus_pvt110 import ModbusPVT110
 from app.owen_drivers.owen_ci8 import OwenCI8
 from app.owen_poller.exceptions import (
@@ -27,28 +33,16 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-class SensorCreateRequest(BaseModel):
-    """Схема запроса на добавление или обновление сенсора в списке опроса."""
-
-    name: str = Field(..., min_length=1, description='Уникальное имя сенсора (РЦ)')
-    driver: Literal['ci8', 'pvt110'] = Field(
-        'ci8', description='Тип драйвера устройства (ci8 или pvt110)'
-    )
-    addr: int = Field(..., ge=0, description='Сетевой адрес устройства')
-    addr_len: int = Field(8, description='Длина адреса для протокола ОВЕН (8 или 11)')
-    parameter: Literal['DCNT', 'DSPD', 'DTMR'] | None = Field(
-        'DCNT', description='Запрашиваемый параметр для счетчика СИ8'
-    )
-    watchdog_threshold: int | None = Field(
-        None, ge=2, description='Порог срабатывания сторожевого таймера заморозки'
-    )
-
-
 def _build_raw_sensor_config(payload: SensorCreateRequest) -> dict:
     """Сформировать словарь конфигурации сенсора из Pydantic-схемы."""
+    driver_names = {
+        'ci8': 'OwenCI8',
+        'pvt110': 'ModbusPVT110',
+        'mk110': 'ModbusMK110',
+    }
     raw_config = {
         'name': payload.name,
-        'driver': 'OwenCI8' if payload.driver == 'ci8' else 'ModbusPVT110',
+        'driver': driver_names[payload.driver],
         'addr': payload.addr,
         'parameter': payload.parameter if payload.driver == 'ci8' else None,
         'watchdog_threshold': payload.watchdog_threshold,
@@ -191,7 +185,7 @@ async def test_sensor(
     poller: 'SensorsPoller' = Depends(get_sensor_poller),
 ):
     """Проверить работоспособность сенсора, отсутствующего в конфигурации."""
-    drivers_map = {'ci8': OwenCI8, 'pvt110': ModbusPVT110}
+    drivers_map = {'ci8': OwenCI8, 'pvt110': ModbusPVT110, 'mk110': ModbusMK110}
 
     driver_name = driver_name.lower()
     if driver_name not in drivers_map:
@@ -285,3 +279,122 @@ async def api_get_hardware_status(
         }
 
     return {'status': 'ok', 'hardware_details': hw_status}
+
+
+@router.post('/sensors/{name}/relays/{relay_num}', tags=['Device Management'])
+async def api_set_relay_state(
+    name: str,
+    relay_num: int,
+    payload: RelayStateRequest,
+    poller: 'SensorsPoller' = Depends(get_sensor_poller),
+):
+    """Включить или выключить конкретное реле (1..4) на модуле МК110."""
+    if name not in poller.registry.sensors:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f'Устройство {name} не найдено в реестре.'
+        )
+
+    sensor = poller.registry.sensors[name]
+    if not isinstance(sensor.device, ModbusMK110):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f'Устройство {name} не поддерживает управление реле.',
+        )
+
+    if not 1 <= relay_num <= 4:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, 'Номер реле должен быть от 1 до 4.'
+        )
+
+    if not poller.connection.connect():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            'COM-порт недоступен, невозможно отправить команду.',
+        )
+
+    success = sensor.device.set_relay(
+        poller.connection.provider, relay_num=relay_num, enable=payload.enable
+    )
+    if not success:
+        raise HTTPException(
+            status.HTTP_504_GATEWAY_TIMEOUT,
+            f'Не удалось переключить реле №{relay_num} на устройстве {name}.',
+        )
+
+    # Сразу обновляем состояние сенсора в реестре, чтобы не ждать цикла поллера
+    sensor.update()
+
+    return {
+        'status': 'ok',
+        'sensor': name,
+        'relay': relay_num,
+        'enabled': payload.enable,
+        'current_state': sensor.reading.value,
+    }
+
+
+@router.post('/sensors/{name}/relays', tags=['Device Management'])
+async def api_set_relays_mask(
+    name: str,
+    payload: RelayMaskRequest,
+    poller: 'SensorsPoller' = Depends(get_sensor_poller),
+):
+    """Установить битовую маску (0..15) сразу для всех 4 реле модуля МК110."""
+    if name not in poller.registry.sensors:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f'Устройство {name} не найдено в реестре.'
+        )
+
+    sensor = poller.registry.sensors[name]
+    if not isinstance(sensor.device, ModbusMK110):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f'Устройство {name} не поддерживает управление реле.',
+        )
+
+    if not poller.connection.connect():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            'COM-порт недоступен, невозможно отправить команду.',
+        )
+
+    success = sensor.device.write_outputs_mask(
+        poller.connection.provider, mask=payload.mask
+    )
+    if not success:
+        raise HTTPException(
+            status.HTTP_504_GATEWAY_TIMEOUT,
+            f'Не удалось записать маску реле на устройство {name}.',
+        )
+
+    sensor.update()
+
+    return {
+        'status': 'ok',
+        'sensor': name,
+        'outputs_mask': payload.mask,
+        'current_state': sensor.reading.value,
+    }
+
+
+@router.post('/debug/mock_mk110/{addr}/inputs', tags=['Debug'])
+async def set_mock_mk110_inputs(
+    addr: int,
+    payload: MockInputsRequest,
+    poller: 'SensorsPoller' = Depends(get_sensor_poller),
+):
+    """Задать состояние виртуальных входов МК110 (только при use_mock_provider=True)."""
+    provider = poller.connection.provider
+    if not hasattr(provider, 'set_mk110_inputs'):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            'Управление виртуальными входами доступно только в режиме MockDataProvider.',
+        )
+
+    provider.set_mk110_inputs(addr, payload.mask)
+    return {
+        'status': 'ok',
+        'addr': addr,
+        'inputs_mask': payload.mask,
+        'message': f'Виртуальные входы МК110 (адрес {addr}) установлены в маску {payload.mask}.',
+    }

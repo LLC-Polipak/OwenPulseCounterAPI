@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from app.owen_drivers.base_driver import BaseDriver
+from app.owen_drivers.modbus_mk110 import ModbusMK110
 from app.owen_drivers.modbus_pvt110 import ModbusPVT110
 from app.owen_drivers.owen_ci8 import OwenCI8
 from app.owen_drivers.watchdog import FrozenValueWatchdog
@@ -21,6 +22,8 @@ DRIVERS_MAP: dict[str, type[BaseDriver]] = {
     'owenci8': OwenCI8,
     'pvt110': ModbusPVT110,
     'modbuspvt110': ModbusPVT110,
+    'mk110': ModbusMK110,
+    'modbusmk110': ModbusMK110,
 }
 
 CI8_PARAMS_MAP: dict[str, bytes] = {
