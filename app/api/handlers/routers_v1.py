@@ -6,7 +6,12 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, status
 from fastapi.exceptions import HTTPException
 
-from app.api.handlers.schemas import SensorCreateRequest, RelayMaskRequest, RelayStateRequest, MockInputsRequest
+from app.api.handlers.schemas import (
+    MockInputsRequest,
+    RelayMaskRequest,
+    RelayStateRequest,
+    SensorCreateRequest,
+)
 from app.dependencies import get_device_registry, get_sensor_poller
 from app.owen_drivers.exceptions import ImproperlyConfiguredError
 from app.owen_drivers.modbus_mk110 import ModbusMK110

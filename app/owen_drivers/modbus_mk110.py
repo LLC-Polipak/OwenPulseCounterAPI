@@ -41,7 +41,7 @@ class ModbusMK110(BaseDriver):
 
     # Адреса регистров Modbus (согласно РЭ МК110-8Д.4Р)
     __REG_OUTPUTS: int = 50  # 0x0032 - битовая маска выходов (ВЭ 1..4)
-    __REG_INPUTS: int = 51   # 0x0033 - битовая маска входов (DI 1..8)
+    __REG_INPUTS: int = 51  # 0x0033 - битовая маска входов (DI 1..8)
 
     # Коды функций Modbus
     __FUNC_READ_HOLDING_REGISTERS: int = 3
@@ -243,8 +243,7 @@ class ModbusMK110(BaseDriver):
         inputs_raw = self._read_register(provider, self.__REG_INPUTS) & 0xFF
         time.sleep(self.__READ_DELAY)
         outputs_raw = (
-            self._read_register(provider, self.__REG_OUTPUTS)
-            & self.__MAX_OUTPUTS_MASK
+            self._read_register(provider, self.__REG_OUTPUTS) & self.__MAX_OUTPUTS_MASK
         )
 
         return {
@@ -291,19 +290,14 @@ class ModbusMK110(BaseDriver):
             True, если команда успешно выполнена прибором.
         """
         if not 1 <= relay_num <= self.__OUTPUTS_COUNT:
-            raise ValueError(
-                f'Номер реле должен быть от 1 до {self.__OUTPUTS_COUNT}'
-            )
+            raise ValueError(f'Номер реле должен быть от 1 до {self.__OUTPUTS_COUNT}')
         try:
             current_mask = (
                 self._read_register(provider, self.__REG_OUTPUTS)
                 & self.__MAX_OUTPUTS_MASK
             )
             bit = 1 << (relay_num - 1)
-            if enable:
-                new_mask = current_mask | bit
-            else:
-                new_mask = current_mask & ~bit
+            new_mask = current_mask | bit if enable else current_mask & ~bit
 
             self._write_register(provider, self.__REG_OUTPUTS, new_mask)
             return True

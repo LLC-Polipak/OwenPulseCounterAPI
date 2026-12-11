@@ -117,41 +117,55 @@ class MockDataProvider(BaseDataProvider):
     def _handle_modbus_protocol(self, req: bytes) -> bytes:
         """Обработать запрос по протоколу Modbus.
 
-        Распознает регистры и функции Modbus для ПВТ-110 и МК110-224.8Д.4Р.
+        Делегирует обработку чтения (0x03) и записи (0x06, 0x10)
+        соответствующим вспомогательным методам.
         """
         addr = req[0]
         func = req[1]
         reg_addr = struct.unpack('>H', req[2:4])[0]
 
         if func == 0x03:
-            # --- Регистры МК110-224.8Д.4Р ---
-            if reg_addr == 50:
-                outputs_mask = self._mk110_outputs.get(addr, 0)
-                return self._pack_modbus_uint16_response(addr, outputs_mask)
+            return self._handle_modbus_read(addr, reg_addr)
 
-            if reg_addr == 51:
-                inputs_mask = self._mk110_inputs.get(addr, 1)
-                return self._pack_modbus_uint16_response(addr, inputs_mask)
+        if func in (0x06, 0x10):
+            return self._handle_modbus_write(addr, func, reg_addr, req)
 
-            # --- Регистры ПВТ-110 ---
-            if reg_addr == 2250:
-                self._pvt_temp += random.uniform(-0.2, 0.2)  # noqa: S311
-                return self._pack_modbus_float_response(addr, self._pvt_temp)
+        return b''
 
-            if reg_addr == 2200:
-                self._pvt_hum += random.uniform(-0.5, 0.5)  # noqa: S311
-                self._pvt_hum = max(0.0, min(100.0, self._pvt_hum))
-                return self._pack_modbus_float_response(addr, self._pvt_hum)
+    def _handle_modbus_read(self, addr: int, reg_addr: int) -> bytes:
+        """Сформировать ответ на запрос чтения регистров Modbus (функция 0x03)."""
+        if reg_addr == 50:
+            return self._pack_modbus_uint16_response(
+                addr, self._mk110_outputs.get(addr, 0)
+            )
 
-            if reg_addr == 1300:
-                hw_status_code = 0 if random.random() > 0.02 else 2  # noqa: S311
-                if hw_status_code != 0:
-                    logger.warning(
-                        '[MOCK] Генерирую фейковую аппаратную ошибку ПВТ-110!'
-                    )
-                return self._pack_modbus_uint16_response(addr, hw_status_code)
+        if reg_addr == 51:
+            return self._pack_modbus_uint16_response(
+                addr, self._mk110_inputs.get(addr, 1)
+            )
 
-        elif func == 0x06 and reg_addr == 1400:
+        if reg_addr == 2250:
+            self._pvt_temp += random.uniform(-0.2, 0.2)  # noqa: S311
+            return self._pack_modbus_float_response(addr, self._pvt_temp)
+
+        if reg_addr == 2200:
+            self._pvt_hum += random.uniform(-0.5, 0.5)  # noqa: S311
+            self._pvt_hum = max(0.0, min(100.0, self._pvt_hum))
+            return self._pack_modbus_float_response(addr, self._pvt_hum)
+
+        if reg_addr == 1300:
+            hw_status_code = 0 if random.random() > 0.02 else 2  # noqa: S311
+            if hw_status_code != 0:
+                logger.warning('[MOCK] Генерирую фейковую аппаратную ошибку ПВТ-110!')
+            return self._pack_modbus_uint16_response(addr, hw_status_code)
+
+        return b''
+
+    def _handle_modbus_write(
+        self, addr: int, func: int, reg_addr: int, req: bytes
+    ) -> bytes:
+        """Обработать команды записи в регистры Modbus (функции 0x06 и 0x10)."""
+        if func == 0x06 and reg_addr == 1400:
             cmd_val = struct.unpack('>H', req[4:6])[0]
             if cmd_val == 1:
                 logger.info('[MOCK] ПВТ-110 уходит в программную перезагрузку...')

@@ -1,3 +1,5 @@
+"""Pydantic-схемы запросов и ответов для обработчиков API."""
+
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -23,7 +25,9 @@ class SensorCreateRequest(BaseModel):
 class RelayStateRequest(BaseModel):
     """Схема запроса на переключение одного релейного выхода."""
 
-    enable: bool = Field(..., description='True — включить (замкнуть), False — выключить')
+    enable: bool = Field(
+        ..., description='True — включить (замкнуть), False — выключить'
+    )
 
 
 class RelayMaskRequest(BaseModel):
