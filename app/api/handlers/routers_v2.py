@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from app.dependencies import get_device_registry
 
 if TYPE_CHECKING:
-    from owen_poller.device_registry import DeviceRegistry
+    from app.owen_poller.device_registry import DeviceRegistry
 
 
 router = APIRouter()

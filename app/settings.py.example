@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from app.owen_drivers.modbus_mk110 import ModbusMK110
 from app.owen_drivers.modbus_pvt110 import ModbusPVT110
 from app.owen_drivers.owen_ci8 import OwenCI8
 from app.owen_drivers.watchdog import FrozenValueWatchdog
@@ -24,4 +25,11 @@ sensors_settings: list[dict[str, Any]] = [
         'addr': 16,
         'watchdog': FrozenValueWatchdog(threshold=10),
     },
+    {
+        # Пример настройки прибора для МК-110
+        "name": "dev1_mk",
+        "driver": ModbusMK110,
+        "addr": 16,
+        "watchdog": None,
+    }
 ]

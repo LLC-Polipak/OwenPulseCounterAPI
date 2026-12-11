@@ -138,3 +138,46 @@ class EnvironmentFormatter(BaseFormatter):
         if isinstance(metric, dict):
             payload.update(metric)
         return payload
+
+
+class DiscreteIOFormatter(BaseFormatter):
+    """Форматтер для модулей дискретного ввода/вывода (например, ОВЕН МК110).
+
+    Распаковывает состояния дискретных входов (inputs) и релейных выходов (outputs)
+    на верхний уровень ответа API.
+    """
+
+    def format_instant(
+        self,
+        name: str,
+        metric: dict | None,
+        status: SensorStatus,
+        measured_at: datetime,
+    ) -> dict:
+        """Сформировать мгновенный ответ для модуля ввода/вывода."""
+        response = {'sensor': name, 'measured_at': measured_at, 'status': status}
+        if isinstance(metric, dict):
+            response.update(metric)
+        return response
+
+    def format_snapshot(
+        self, name: str, snapshot: SensorMinuteSnapshot, state: SensorRuntimeState
+    ) -> dict:
+        """Сформировать минутный снимок состояния модуля ввода/вывода."""
+        response = {
+            'sensor': name,
+            'status': snapshot.status,
+            'measured_at': snapshot.minute,
+            'changed_at': snapshot.last_seen_at,
+            'success_rate': snapshot.success_rate,
+        }
+        if isinstance(snapshot.value, dict):
+            response.update(snapshot.value)
+        return response
+
+    def format_telemetry(self, name: str, metric: dict | None) -> dict:
+        """Сформировать компактную телеметрию для модуля ввода/вывода."""
+        payload = {'sensor': name}
+        if isinstance(metric, dict):
+            payload.update(metric)
+        return payload
