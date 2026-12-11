@@ -32,3 +32,14 @@ class RelayMaskRequest(BaseModel):
     mask: int = Field(
         ..., ge=0, le=15, description='Битовая маска выходов 1..4 (от 0 до 15)'
     )
+
+
+class MockInputsRequest(BaseModel):
+    """Схема для имитации состояния дискретных входов МК110 на Mock-провайдере."""
+
+    mask: int = Field(
+        ...,
+        ge=0,
+        le=255,
+        description='Битовая маска входов 1..8 (0 — все разомкнуты, 1 — замкнут вход №1)',
+    )

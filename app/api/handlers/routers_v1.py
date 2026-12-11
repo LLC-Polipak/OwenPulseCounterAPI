@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter, Depends, status
 from fastapi.exceptions import HTTPException
 
-from app.api.handlers.schemas import SensorCreateRequest, RelayMaskRequest, RelayStateRequest
+from app.api.handlers.schemas import SensorCreateRequest, RelayMaskRequest, RelayStateRequest, MockInputsRequest
 from app.dependencies import get_device_registry, get_sensor_poller
 from app.owen_drivers.exceptions import ImproperlyConfiguredError
 from app.owen_drivers.modbus_mk110 import ModbusMK110
@@ -369,4 +369,27 @@ async def api_set_relays_mask(
         'sensor': name,
         'outputs_mask': payload.mask,
         'current_state': sensor.reading.value,
+    }
+
+
+@router.post('/debug/mock_mk110/{addr}/inputs', tags=['Debug'])
+async def set_mock_mk110_inputs(
+    addr: int,
+    payload: MockInputsRequest,
+    poller: 'SensorsPoller' = Depends(get_sensor_poller),
+):
+    """Задать состояние виртуальных входов МК110 (только при use_mock_provider=True)."""
+    provider = poller.connection.provider
+    if not hasattr(provider, 'set_mk110_inputs'):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            'Управление виртуальными входами доступно только в режиме MockDataProvider.',
+        )
+
+    provider.set_mk110_inputs(addr, payload.mask)
+    return {
+        'status': 'ok',
+        'addr': addr,
+        'inputs_mask': payload.mask,
+        'message': f'Виртуальные входы МК110 (адрес {addr}) установлены в маску {payload.mask}.',
     }

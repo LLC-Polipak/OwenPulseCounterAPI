@@ -238,29 +238,21 @@ class ModbusMK110(BaseDriver):
             **kwargs: Не используется в данном драйвере.
 
         Returns:
-            Словарь с битовыми масками и расшифровкой по каналам, либо None при сбое.
+            Словарь с битовыми масками и расшифровкой по каналам.
         """
-        try:
-            inputs_raw = self._read_register(provider, self.__REG_INPUTS) & 0xFF
-            time.sleep(self.__READ_DELAY)
-            outputs_raw = (
-                self._read_register(provider, self.__REG_OUTPUTS)
-                & self.__MAX_OUTPUTS_MASK
-            )
+        inputs_raw = self._read_register(provider, self.__REG_INPUTS) & 0xFF
+        time.sleep(self.__READ_DELAY)
+        outputs_raw = (
+            self._read_register(provider, self.__REG_OUTPUTS)
+            & self.__MAX_OUTPUTS_MASK
+        )
 
-            return {
-                self.__KEY_INPUTS_MASK: inputs_raw,
-                self.__KEY_OUTPUTS_MASK: outputs_raw,
-                self.__KEY_INPUTS: self._unpack_bits(inputs_raw, self.__INPUTS_COUNT),
-                self.__KEY_OUTPUTS: self._unpack_bits(
-                    outputs_raw, self.__OUTPUTS_COUNT
-                ),
-            }
-        except TimeoutError:
-            raise
-        except Exception as e:
-            logger.error(f'Modbus MK110 Error (addr={self.addr}): {e}')
-            return None
+        return {
+            self.__KEY_INPUTS_MASK: inputs_raw,
+            self.__KEY_OUTPUTS_MASK: outputs_raw,
+            self.__KEY_INPUTS: self._unpack_bits(inputs_raw, self.__INPUTS_COUNT),
+            self.__KEY_OUTPUTS: self._unpack_bits(outputs_raw, self.__OUTPUTS_COUNT),
+        }
 
     def write_outputs_mask(self, provider: BaseDataProvider, mask: int) -> bool:
         """Установить битовую маску всех 4 релейных выходов (0..15).
@@ -355,14 +347,15 @@ class ModbusMK110(BaseDriver):
 
     def read_device_status(self, provider: BaseDataProvider) -> dict[str, Any] | None:
         """Проверить доступность прибора чтением регистров входов и выходов."""
-        data = self.read_parameter(provider)
-        if data is None:
+        try:
+            data = self.read_parameter(provider)
+            return {
+                self.__KEY_HW_CODE: 0,
+                self.__KEY_HW_IS_OK: True,
+                self.__KEY_HW_DESC: 'Норма',
+                self.__KEY_INPUTS_MASK: data[self.__KEY_INPUTS_MASK],
+                self.__KEY_OUTPUTS_MASK: data[self.__KEY_OUTPUTS_MASK],
+            }
+        except Exception as e:
+            logger.warning(f'Ошибка чтения аппаратного статуса МК110: {e}')
             return None
-
-        return {
-            self.__KEY_HW_CODE: 0,
-            self.__KEY_HW_IS_OK: True,
-            self.__KEY_HW_DESC: 'Норма',
-            self.__KEY_INPUTS_MASK: data[self.__KEY_INPUTS_MASK],
-            self.__KEY_OUTPUTS_MASK: data[self.__KEY_OUTPUTS_MASK],
-        }

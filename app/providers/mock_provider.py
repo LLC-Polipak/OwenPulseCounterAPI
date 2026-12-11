@@ -27,6 +27,11 @@ class MockDataProvider(BaseDataProvider):
         self._pvt_temp = 24.0  # Базовая температура
         self._pvt_hum = 45.0  # Базовая влажность
 
+        # Состояния виртуальных модулей МК110 (ключ — сетевой адрес прибора)
+        # По умолчанию для любого адреса маска входов = 1
+        self._mk110_inputs: dict[int, int] = {}
+        self._mk110_outputs: dict[int, int] = {}
+
     @property
     def name(self) -> str:
         """Вернуть виртуальное имя порта."""
@@ -50,6 +55,19 @@ class MockDataProvider(BaseDataProvider):
         """Очистить внутренний буфер ответа, имитируя сброс буферов ОС."""
         self._response_buffer = b''
 
+    def set_mk110_inputs(self, addr: int, mask: int) -> None:
+        """Установить виртуальную битовую маску входов МК110 (для тестирования).
+
+        Args:
+            addr: Сетевой адрес виртуального МК110.
+            mask: Битовая маска входов 1..8 (0..255).
+        """
+        self._mk110_inputs[addr] = mask & 0xFF
+        logger.info(
+            f'[MOCK] МК110 (адрес {addr}): имитация дискретных входов '
+            f'{self._mk110_inputs[addr]:08b} (маска={self._mk110_inputs[addr]})'
+        )
+
     def write(self, data: bytes) -> None:
         """Перехватить запись в порт.
 
@@ -70,7 +88,9 @@ class MockDataProvider(BaseDataProvider):
         if data.startswith(b'#') and data.endswith(b'\r'):
             self._response_buffer = self._handle_owen_protocol(data)
 
-        elif len(data) == 8 and data[1] in (0x03, 0x06):
+        elif (len(data) == 8 and data[1] in (0x03, 0x06)) or (
+            len(data) == 11 and data[1] == 0x10
+        ):
             self._response_buffer = self._handle_modbus_protocol(data)
 
         else:
@@ -97,14 +117,23 @@ class MockDataProvider(BaseDataProvider):
     def _handle_modbus_protocol(self, req: bytes) -> bytes:
         """Обработать запрос по протоколу Modbus.
 
-        Распознает регистры и функции Modbus, генерируя флуктуации
-        для температуры и влажности, либо обрабатывает сервисные команды.
+        Распознает регистры и функции Modbus для ПВТ-110 и МК110-224.8Д.4Р.
         """
         addr = req[0]
         func = req[1]
         reg_addr = struct.unpack('>H', req[2:4])[0]
 
         if func == 0x03:
+            # --- Регистры МК110-224.8Д.4Р ---
+            if reg_addr == 50:
+                outputs_mask = self._mk110_outputs.get(addr, 0)
+                return self._pack_modbus_uint16_response(addr, outputs_mask)
+
+            if reg_addr == 51:
+                inputs_mask = self._mk110_inputs.get(addr, 1)
+                return self._pack_modbus_uint16_response(addr, inputs_mask)
+
+            # --- Регистры ПВТ-110 ---
             if reg_addr == 2250:
                 self._pvt_temp += random.uniform(-0.2, 0.2)  # noqa: S311
                 return self._pack_modbus_float_response(addr, self._pvt_temp)
@@ -120,13 +149,7 @@ class MockDataProvider(BaseDataProvider):
                     logger.warning(
                         '[MOCK] Генерирую фейковую аппаратную ошибку ПВТ-110!'
                     )
-
-                resp_no_crc = struct.pack('>BBB', addr, 3, 2) + struct.pack(
-                    '>H', hw_status_code
-                )
-                return resp_no_crc + struct.pack(
-                    '<H', self._calc_modbus_crc(resp_no_crc)
-                )
+                return self._pack_modbus_uint16_response(addr, hw_status_code)
 
         elif func == 0x06 and reg_addr == 1400:
             cmd_val = struct.unpack('>H', req[4:6])[0]
@@ -136,7 +159,25 @@ class MockDataProvider(BaseDataProvider):
                 self._pvt_hum = 45.0
                 return req
 
+        elif func == 0x10 and reg_addr == 50:
+            reg_count, byte_count, new_mask = struct.unpack('>HBH', req[4:9])
+            if reg_count == 1 and byte_count == 2:
+                self._mk110_outputs[addr] = new_mask & 0x0F
+                logger.info(
+                    f'[MOCK] МК110 (адрес {addr}): релейные выходы переключены в '
+                    f'{self._mk110_outputs[addr]:04b} (маска={self._mk110_outputs[addr]})'
+                )
+                resp_no_crc = req[:6]
+                return resp_no_crc + struct.pack(
+                    '<H', self._calc_modbus_crc(resp_no_crc)
+                )
+
         return b''
+
+    def _pack_modbus_uint16_response(self, addr: int, val: int) -> bytes:
+        """Упаковать 16-битное целое число (Uint16) в ответный пакет Modbus (0x03)."""
+        resp_no_crc = struct.pack('>BBBH', addr, 3, 2, val)
+        return resp_no_crc + struct.pack('<H', self._calc_modbus_crc(resp_no_crc))
 
     def _pack_modbus_float_response(self, addr: int, val: float) -> bytes:
         """Упаковать значение Float32 в ответный пакет Modbus.
